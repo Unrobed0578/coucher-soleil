@@ -105,7 +105,7 @@
     const [locs, aod] = await Promise.all([fetchForecast(pts, MODELS, days), fetchAod(lat, lon, days)]);
     const o = locs[0];
     return {
-      azimuth, aod,
+      azimuth,
       days: o.daily.time.map((date, d) => {
         const sunset = series(o, 'daily', 'sunset', MODELS[0])[d];
         const runs = sunset ? MODELS.map(m => scoreModel(locs, m, sunset, aod)).filter(Boolean) : [];
@@ -120,21 +120,6 @@
     };
   }
 
-  // Grille n×n de spots autour du lieu, modèle GEM seul (limite d'appels Open-Meteo).
-  async function grid(lat, lon, dayIdx, azimuth, aod, n = 5, stepKm = 25) {
-    const half = (n - 1) / 2, centers = [];
-    for (let y = -half; y <= half; y++)
-      for (let x = -half; x <= half; x++)
-        centers.push([lat + y * stepKm / 111.32, lon + x * stepKm / (111.32 * Math.cos(rad(lat)))]);
-    const pts = centers.flatMap(c => [c, ...HORIZON_KM.map(km => destination(c[0], c[1], azimuth, km))]);
-    const locs = await fetchForecast(pts, ['gem_seamless'], dayIdx + 1);
-    return centers.map((c, k) => {
-      const group = locs.slice(k * 4, k * 4 + 4), sunset = series(group[0], 'daily', 'sunset', 'gem_seamless')[dayIdx];
-      const r = sunset && scoreModel(group, 'gem_seamless', sunset, aod);
-      return { lat: c[0], lon: c[1], score: r ? r.score : null };
-    });
-  }
-
   // ponytail: correction linéaire globale réel ≈ a·prédit + b ; passer à une régression par facteur après ~30 notes.
   function fitCalibration(hist) {
     if (hist.length < 5) return null;
@@ -145,7 +130,7 @@
   }
   const calibrate = (score, cal) => score == null || !cal ? score : clamp(Math.round(cal.a * score + cal.b), 0, 100);
 
-  const api = { MODELS, curve, sunsetAzimuth, destination, scoreModel, forecast, grid, fitCalibration, calibrate };
+  const api = { MODELS, curve, sunsetAzimuth, destination, scoreModel, forecast, fitCalibration, calibrate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Sunset = api;
 
   if (typeof require !== 'undefined' && require.main === module) {

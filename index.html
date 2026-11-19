@@ -34,8 +34,6 @@
   table { width: 100%; border-collapse: collapse; font-size: .9rem; } td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
   #status:empty { display: none; }
   .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
-  .leaflet-tooltip.lbl {background: none; border: none; box-shadow: none; color: #fff; font-weight: 700; text-shadow: 0 0 3px #000; }
-  .leaflet-tooltip.lbl::before { display: none; }
   @media (max-width: 560px) { .factor { grid-template-columns: 1fr 4.5rem; } .factor .bar { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
@@ -55,9 +53,6 @@
     <div id="results"></div>
     <p class="muted">Ou clique sur la carte. Ligne orange : direction du coucher <span data-info="azimut"></span></p>
     <div id="map"></div>
-    <div class="row" style="margin-top: 10px">
-      <button id="spots">🗺️ Carte des spots pour le jour choisi</button><span data-info="spots"></span>
-    </div>
   </section>
 
   <section id="days"></section>
@@ -65,10 +60,15 @@
 
   <section class="card">
     <h2>Noter le coucher d'aujourd'hui <span data-info="calib"></span></h2>
-    <div class="row">
+    <div class="row" id="gh-login" hidden>
+      <input type="password" id="token" placeholder="Jeton GitHub (github_pat_…)" autocomplete="off" style="flex: 1">
+      <button class="primary" id="connect">Connecter</button><span data-info="github"></span>
+    </div>
+    <div class="row" id="rate-form" hidden>
       <span class="muted">Gris</span><input type="range" id="real" min="0" max="100" step="5" value="50"><span class="muted">Spectaculaire</span>
       <output id="realv" style="width: 2.5rem; text-align: right">50</output>
       <button class="primary" id="save">Enregistrer</button>
+      <button id="logout" title="Retirer le jeton de cet appareil">Déconnecter</button>
     </div>
     <div id="hist"></div>
   </section>
@@ -90,8 +90,8 @@ const INFO = {
   azimut: ['Azimut', "Direction du soleil au moment du coucher, en degrés depuis le nord (270° = plein ouest). À Montréal il varie d'environ 240° en décembre (sud-ouest) à 305° en juin (nord-ouest). La ligne orange sur la carte montre cette direction sur 200 km."],
   confiance: ['Confiance', "Fiabilité estimée de la note. Elle baisse avec le nombre de jours à l'avance et quand les modèles météo ne sont pas d'accord entre eux."],
   modeles: ['Modèles météo', "Trois modèles de prévision indépendants : GEM (Environnement Canada, le plus précis au Québec), ECMWF (européen) et GFS (américain). La note est leur moyenne ; un grand écart entre eux signale de l'incertitude."],
-  calib: ['Calibration', "Après chaque coucher, note ce que tu as vraiment vu. Dès 5 notes, l'appli corrige ses prédictions pour coller à tes observations (régression linéaire : note réelle ≈ a × prédiction + b). Les notes sont enregistrées dans ce navigateur seulement."],
-  spots: ['Carte des spots', "Calcule la note sur une grille de 25 points (5 × 5, espacés de 25 km) autour du lieu choisi, pour le jour sélectionné, avec le modèle GEM. Clique un point pour le choisir comme lieu."],
+  calib: ['Calibration', "Après chaque coucher, note ce que tu as vraiment vu. Dès 5 notes, l'appli corrige ses prédictions pour coller à tes observations (régression linéaire : note réelle ≈ a × prédiction + b). Les notes sont enregistrées dans ton dépôt GitHub privé coucher-soleil-notes (fichier notes.json), donc partagées entre ton téléphone et ton PC."],
+  github: ['Jeton GitHub', "La page n'a pas de serveur : pour écrire tes notes dans ton dépôt privé, elle a besoin d'un jeton GitHub « fine-grained » limité au seul dépôt coucher-soleil-notes, avec la permission Contents en lecture et écriture. Il reste enregistré dans ce navigateur uniquement ; colle-le une fois sur chaque appareil. « Déconnecter » l'efface."],
 };
 const info = k => `<button type="button" class="i" popovertarget="pop-${k}" aria-label="Info : ${INFO[k][0]}">i</button>`;
 document.body.insertAdjacentHTML('beforeend', Object.entries(INFO).map(([k, [t, d]]) => `<div popover id="pop-${k}"><strong>${t}</strong><p>${d}</p></div>`).join(''));
@@ -101,7 +101,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const color = s => s == null ? '#6b6280' : s < 30 ? '#7d8ba3' : s < 50 ? '#e0b04a' : s < 70 ? '#ff8a3d' : s < 85 ? '#ff4f6d' : '#e040c0';
-const cal = () => Sunset.fitCalibration(store.get('cs-hist', []));
+const cal = () => Sunset.fitCalibration(hist);
 const status = t => { $('#status').textContent = t; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MODEL_NAME = { gem_seamless: 'GEM', ecmwf_ifs025: 'ECMWF', gfs_seamless: 'GFS' };
@@ -109,14 +109,36 @@ const MODEL_NAME = { gem_seamless: 'GEM', ecmwf_ifs025: 'ECMWF', gfs_seamless: '
 let loc = store.get('cs-loc', { name: 'Montréal', lat: 45.5017, lon: -73.5673 });
 let data = null, sel = 0;
 
+// Notes réelles : notes.json dans le dépôt privé, via l'API GitHub.
+const NOTES_URL = 'https://api.github.com/repos/Unrobed0578/coucher-soleil-notes/contents/notes.json';
+let token = store.get('cs-token', ''), hist = [], sha = null;
+const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64 = c => new TextDecoder().decode(Uint8Array.from(atob(c.replace(/\s/g, '')), x => x.charCodeAt(0)));
+async function gh(method, body) {
+  const r = await fetch(NOTES_URL, { method, cache: 'no-store', headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error(r.status === 401 ? 'jeton GitHub invalide ou expiré' : r.status === 404 ? 'dépôt de notes introuvable (droits du jeton ?)' : 'GitHub ' + r.status);
+  return r.json();
+}
+async function loadNotes() { const j = await gh('GET'); sha = j.sha; hist = JSON.parse(unb64(j.content)); }
+const refresh = () => data ? render() : renderHist();
+// Relit le fichier juste avant d'écrire : une note saisie sur un autre appareil n'est jamais écrasée.
+async function saveNotes(change, message) {
+  status('Enregistrement sur GitHub…');
+  try {
+    await loadNotes();
+    const next = change(hist), j = await gh('PUT', { message, content: b64(JSON.stringify(next, null, 1)), sha });
+    sha = j.content.sha; hist = next; status('');
+  } catch (e) { status('Erreur : ' + e.message); }
+  refresh();
+}
+
 const map = L.map('map').setView([loc.lat, loc.lon], 8);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 18, className: 'dark-tiles' }).addTo(map);
 const ray = L.polyline([], { color: '#ff8a3d', weight: 3, dashArray: '6 6' }).addTo(map);
 const here = L.circleMarker([loc.lat, loc.lon], { radius: 7, color: '#fff', fillColor: '#ff8a3d', fillOpacity: 1 }).addTo(map);
-const spots = L.layerGroup().addTo(map);
 map.on('click', e => setLoc({ name: `${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`, lat: e.latlng.lat, lon: e.latlng.lng }));
 
-async function setLoc(l) { loc = l; store.set('cs-loc', l); sel = 0; spots.clearLayers(); $('#results').innerHTML = ''; await load(); }
+async function setLoc(l) { loc = l; store.set('cs-loc', l); sel = 0; $('#results').innerHTML = ''; await load(); }
 
 async function load() {
   $('#place').textContent = loc.name;
@@ -172,7 +194,9 @@ function render() {
 }
 
 function renderHist() {
-  const h = store.get('cs-hist', []), c = cal();
+  const h = hist, c = cal();
+  $('#gh-login').hidden = !!token; $('#rate-form').hidden = !token;
+  if (!token) { $('#hist').innerHTML = '<p class="muted">Colle ton jeton GitHub pour lire et enregistrer tes notes.</p>'; return; }
   $('#hist').innerHTML = (c
     ? `<p class="muted">Calibration active sur ${c.n} notes : réel ≈ ${c.a.toFixed(2)} × prédit ${c.b >= 0 ? '+' : '−'} ${Math.abs(c.b).toFixed(1)}</p>`
     : `<p class="muted">${h.length}/5 notes avant d'activer la calibration.</p>`) +
@@ -186,15 +210,21 @@ $('#real').addEventListener('input', e => { $('#realv').textContent = e.target.v
 $('#save').addEventListener('click', () => {
   const d = data?.days[0];
   if (!d || d.score == null) return;
-  const h = store.get('cs-hist', []).filter(x => !(x.date === d.date && x.name === loc.name));
-  h.push({ date: d.date, name: loc.name, lat: loc.lat, lon: loc.lon, pred: d.score, real: +$('#real').value });
-  store.set('cs-hist', h); render();
+  const n = { date: d.date, name: loc.name, lat: +loc.lat.toFixed(3), lon: +loc.lon.toFixed(3), pred: d.score, real: +$('#real').value };
+  saveNotes(h => [...h.filter(x => !(x.date === n.date && x.name === n.name)), n], `Note ${n.date} ${n.name} : ${n.real}`);
 });
 $('#hist').addEventListener('click', e => {
   const b = e.target.closest('[data-del]'); if (!b) return;
   const [date, name] = b.dataset.del.split('|');
-  store.set('cs-hist', store.get('cs-hist', []).filter(x => !(x.date === date && esc(x.name) === name))); render();
+  saveNotes(h => h.filter(x => !(x.date === date && esc(x.name) === name)), `Suppression de la note du ${date}`);
 });
+$('#connect').addEventListener('click', async () => {
+  token = $('#token').value.trim(); if (!token) return;
+  try { await loadNotes(); store.set('cs-token', token); $('#token').value = ''; status(''); }
+  catch (e) { token = ''; status('Erreur : ' + e.message); }
+  refresh();
+});
+$('#logout').addEventListener('click', () => { token = ''; hist = []; store.set('cs-token', ''); refresh(); });
 
 $('#search').addEventListener('submit', async e => {
   e.preventDefault();
@@ -210,25 +240,9 @@ $('#geo').addEventListener('click', () => navigator.geolocation.getCurrentPositi
   p => setLoc({ name: 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude }),
   err => status('Position indisponible : ' + err.message)));
 
-$('#spots').addEventListener('click', async () => {
-  if (!data) return;
-  status('Calcul des spots…');
-  try {
-    const pts = await Sunset.grid(loc.lat, loc.lon, sel, data.azimuth, data.aod);
-    const c = cal(); spots.clearLayers();
-    pts.forEach(p => {
-      const s = Sunset.calibrate(p.score, c);
-      L.circleMarker([p.lat, p.lon], { radius: 15, color: color(s), fillColor: color(s), fillOpacity: 0.55, bubblingMouseEvents: false })
-        .bindTooltip(String(s ?? '–'), { permanent: true, direction: 'center', className: 'lbl' })
-        .on('click', () => setLoc({ name: `Spot ${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`, lat: p.lat, lon: p.lon }))
-        .addTo(spots);
-    });
-    map.fitBounds(L.featureGroup(spots.getLayers()).getBounds().pad(0.2));
-    status('');
-  } catch (e) { status('Erreur spots : ' + e.message); }
-});
-
+renderHist();
 load();
+if (token) loadNotes().then(refresh).catch(e => status('Notes GitHub : ' + e.message));
 </script>
 </body>
 </html>

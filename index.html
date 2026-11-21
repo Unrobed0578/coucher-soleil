@@ -70,6 +70,7 @@
       <button class="primary" id="save">Enregistrer</button>
       <button id="logout" title="Retirer le jeton de cet appareil">Déconnecter</button>
     </div>
+    <p id="gh-msg" class="muted"></p>
     <div id="hist"></div>
   </section>
 
@@ -121,14 +122,15 @@ async function gh(method, body) {
 }
 async function loadNotes() { const j = await gh('GET'); sha = j.sha; hist = JSON.parse(unb64(j.content)); }
 const refresh = () => data ? render() : renderHist();
+const ghMsg = (t, err) => { const m = $('#gh-msg'); m.textContent = t; m.style.color = err ? '#ff6b6b' : ''; };
 // Relit le fichier juste avant d'écrire : une note saisie sur un autre appareil n'est jamais écrasée.
 async function saveNotes(change, message) {
-  status('Enregistrement sur GitHub…');
+  ghMsg('⏳ Enregistrement sur GitHub…');
   try {
     await loadNotes();
     const next = change(hist), j = await gh('PUT', { message, content: b64(JSON.stringify(next, null, 1)), sha });
-    sha = j.content.sha; hist = next; status('');
-  } catch (e) { status('Erreur : ' + e.message); }
+    sha = j.content.sha; hist = next; ghMsg('✅ Enregistré sur GitHub.');
+  } catch (e) { ghMsg('❌ ' + e.message, true); }
   refresh();
 }
 
@@ -219,11 +221,13 @@ $('#hist').addEventListener('click', e => {
   saveNotes(h => h.filter(x => !(x.date === date && esc(x.name) === name)), `Suppression de la note du ${date}`);
 });
 $('#connect').addEventListener('click', async () => {
-  token = $('#token').value.trim(); if (!token) return;
-  try { await loadNotes(); store.set('cs-token', token); $('#token').value = ''; status(''); }
-  catch (e) { token = ''; status('Erreur : ' + e.message); }
+  token = $('#token').value.trim(); if (!token) return ghMsg('❌ Colle d\'abord ton jeton.', true);
+  ghMsg('⏳ Connexion à GitHub…');
+  try { await loadNotes(); store.set('cs-token', token); $('#token').value = ''; ghMsg(`✅ Connecté à GitHub : ${hist.length} note(s) trouvée(s).`); }
+  catch (e) { token = ''; ghMsg('❌ ' + e.message, true); }
   refresh();
 });
+$('#token').addEventListener('keydown', e => { if (e.key === 'Enter') $('#connect').click(); });
 $('#logout').addEventListener('click', () => { token = ''; hist = []; store.set('cs-token', ''); refresh(); });
 
 $('#search').addEventListener('submit', async e => {
@@ -242,7 +246,7 @@ $('#geo').addEventListener('click', () => navigator.geolocation.getCurrentPositi
 
 renderHist();
 load();
-if (token) loadNotes().then(refresh).catch(e => status('Notes GitHub : ' + e.message));
+if (token) loadNotes().then(() => { ghMsg(`✅ Connecté à GitHub : ${hist.length} note(s).`); refresh(); }).catch(e => ghMsg('❌ Notes GitHub : ' + e.message, true));
 </script>
 </body>
 </html>

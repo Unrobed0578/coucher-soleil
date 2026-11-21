@@ -12,6 +12,7 @@
   main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   h1 { margin: 0; font-size: 1.4rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; }
   .card { background: var(--card); border-radius: 12px; padding: 14px; border: 1px solid var(--line); color: var(--text); }
+  [hidden] { display: none !important; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   input, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #191427; color: var(--text); padding: 8px 10px; }
   button { cursor: pointer; } input[type=range] { padding: 0; flex: 1; min-width: 140px; accent-color: var(--accent); }
@@ -28,7 +29,8 @@
   .factor { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr 5.5rem; gap: 8px; align-items: center; margin: 8px 0; }
   .bar { height: 8px; background: #191427; border-radius: 4px; overflow: hidden; }
   .bar > div { height: 100%; }
-  .i { padding: 0; width: 1.2rem; height: 1.2rem; border-radius: 50%; font-size: .7rem; font-weight: 700; border: 1px solid var(--muted); background: none; color: var(--muted); margin-left: 4px; vertical-align: middle; }
+  .i { padding: 0; width: 1.2rem; height: 1.2rem; border-radius: 50%; font-size: .7rem; font-weight: 700; border: 1px solid var(--muted); background: none; color: var(--muted); margin-left: 4px; vertical-align: middle; position: relative; }
+  .i::after { content: ''; position: absolute; inset: -12px; } /* zone de toucher ~43 px */
   [popover] { max-width: min(90vw, 440px); background: var(--card); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; line-height: 1.45; }
   [popover]::backdrop { background: #0008; }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; } td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
@@ -53,6 +55,7 @@
     <div id="results"></div>
     <p class="muted">Ou clique sur la carte. Ligne orange : direction du coucher <span data-info="azimut"></span></p>
     <div id="map"></div>
+    <p class="muted" id="map-hint" hidden>Pince à deux doigts pour zoomer ; un doigt fait défiler la page.</p>
   </section>
 
   <section id="days"></section>
@@ -134,7 +137,9 @@ async function saveNotes(change, message) {
   refresh();
 }
 
-const map = L.map('map').setView([loc.lat, loc.lon], 8);
+// Tactile : un doigt fait défiler la page au lieu de déplacer la carte.
+const map = L.map('map', { dragging: !L.Browser.mobile, tap: false }).setView([loc.lat, loc.lon], 8);
+$('#map-hint').hidden = !L.Browser.mobile;
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 18, className: 'dark-tiles' }).addTo(map);
 const ray = L.polyline([], { color: '#ff8a3d', weight: 3, dashArray: '6 6' }).addTo(map);
 const here = L.circleMarker([loc.lat, loc.lon], { radius: 7, color: '#fff', fillColor: '#ff8a3d', fillOpacity: 1 }).addTo(map);

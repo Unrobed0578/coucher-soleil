@@ -1,48 +1,54 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Note coucher de soleil</title>
+<title>Lueur · note du coucher de soleil</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-  :root { --bg: #14111f; --card: #211b33; --line: #3a2f52; --text: #f3eef8; --muted: #a99cbf; --accent: #ff8a3d; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: linear-gradient(#14111f, #2a1730) fixed; color: var(--text); }
+  /* Palettes de l'appli Android (Palette.kt). --accent : fonds et bordures ; --accent-text : texte orange. */
+  :root[data-theme="light"] { color-scheme: light; --bg: #CFE2F2; --card: rgba(255,255,255,.62); --card-border: rgba(255,255,255,.80); --line: #B8C8DA; --text: #0F2238; --muted: #2F4A66; --accent: #C2410C; --accent-text: #7F2E05; --on-accent: #FFFFFF; --track: rgba(15,34,56,.12); --nav: rgba(255,255,255,.78); --error: #B3261E; --input: #F2F6FB; --scrim: rgba(15,34,56,.45); }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #14111F; --card: rgba(14,14,44,.55); --card-border: rgba(255,255,255,.12); --line: #3A2F52; --text: #F2EEFA; --muted: #B9B3D6; --accent: #FF9A4D; --accent-text: #FFB27A; --on-accent: #1A1020; --track: rgba(255,255,255,.14); --nav: rgba(8,10,34,.82); --error: #FF6B6B; --input: #211B33; --scrim: rgba(0,0,0,.53); }  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Manrope, system-ui, sans-serif; background: var(--bg); color: var(--text); }
   main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   h1 { margin: 0; font-size: 1.4rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; }
-  .card { background: var(--card); border-radius: 12px; padding: 14px; border: 1px solid var(--line); color: var(--text); }
+  .card { background: var(--card); border-radius: 20px; padding: 14px; border: 1px solid var(--card-border); color: var(--text); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   [hidden] { display: none !important; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: #191427; color: var(--text); padding: 8px 10px; }
+  input, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--input); color: var(--text); padding: 8px 10px; }
   button { cursor: pointer; } input[type=range] { padding: 0; flex: 1; min-width: 140px; accent-color: var(--accent); }
-  button.primary { background: var(--accent); color: #1a1020; border: none; font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--on-accent); border: none; font-weight: 600; }
   #q { flex: 1; min-width: 160px; }
   #results button { display: block; width: 100%; text-align: left; margin-top: 4px; }
-  #map { height: 340px; border-radius: 12px; }
+  #map { height: 340px; border-radius: 16px; }
   #days { display: grid; grid-template-columns: repeat(7, minmax(88px, 1fr)); gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .day { text-align: center; padding: 10px 4px; border-width: 2px; }
+  .day { background: var(--card); border-color: var(--card-border); }
   .day.sel { border-color: var(--accent); }
+  .day .s, .big, .day .muted, output, td { font-variant-numeric: tabular-nums; }
   .day .s { font-size: 1.9rem; font-weight: 700; }
   .big { font-size: 3.4rem; font-weight: 800; line-height: 1; }
   .muted { color: var(--muted); font-size: .85rem; }
   .factor { display: grid; grid-template-columns: minmax(150px, 1.2fr) 2fr 5.5rem; gap: 8px; align-items: center; margin: 8px 0; }
-  .bar { height: 8px; background: #191427; border-radius: 4px; overflow: hidden; }
+  .bar { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; }
   .bar > div { height: 100%; }
   .i { padding: 0; width: 1.2rem; height: 1.2rem; border-radius: 50%; font-size: .7rem; font-weight: 700; border: 1px solid var(--muted); background: none; color: var(--muted); margin-left: 4px; vertical-align: middle; position: relative; }
   .i::after { content: ''; position: absolute; inset: -12px; } /* zone de toucher ~43 px */
-  [popover] { max-width: min(90vw, 440px); background: var(--card); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; line-height: 1.45; }
-  [popover]::backdrop { background: #0008; }
+  [popover] { max-width: min(90vw, 440px); background: var(--input); color: var(--text); border: 1px solid var(--accent); border-radius: 16px; padding: 14px 16px; line-height: 1.45; }
+  [popover]::backdrop { background: var(--scrim); }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; } td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
   #status:empty { display: none; }
-  .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+  :root[data-theme="dark"] .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
   @media (max-width: 560px) { .factor { grid-template-columns: 1fr 4.5rem; } .factor .bar { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
 <body>
 <main>
   <header class="row" style="justify-content: space-between">
-    <h1>🌇 Coucher de soleil : <span id="place"></span></h1>
+    <h1>Lueur <span class="muted" style="font-weight:600">· <span id="place"></span></span></h1>
     <span class="muted" id="status"></span>
   </header>
 
@@ -104,7 +110,11 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-const color = s => s == null ? '#6b6280' : s < 30 ? '#7d8ba3' : s < 50 ? '#e0b04a' : s < 70 ? '#ff8a3d' : s < 85 ? '#ff4f6d' : '#e040c0';
+const SCORE_COLORS = {
+  dark: ['#6b6280', '#7d8ba3', '#e0b04a', '#ff8a3d', '#ff4f6d', '#e040c0'],
+  light: ['#5e5670', '#4f5d78', '#8a6200', '#b04a0b', '#c0213f', '#9c1f86'],
+};
+const color = s => { const p = SCORE_COLORS[document.documentElement.dataset.theme] || SCORE_COLORS.dark; return s == null ? p[0] : s < 30 ? p[1] : s < 50 ? p[2] : s < 70 ? p[3] : s < 85 ? p[4] : p[5]; };
 const cal = () => Sunset.fitCalibration(hist);
 const status = t => { $('#status').textContent = t; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -125,7 +135,7 @@ async function gh(method, body) {
 }
 async function loadNotes() { const j = await gh('GET'); sha = j.sha; hist = JSON.parse(unb64(j.content)); }
 const refresh = () => data ? render() : renderHist();
-const ghMsg = (t, err) => { const m = $('#gh-msg'); m.textContent = t; m.style.color = err ? '#ff6b6b' : ''; };
+const ghMsg = (t, err) => { const m = $('#gh-msg'); m.textContent = t; m.style.color = err ? 'var(--error)' : ''; };
 // Relit le fichier juste avant d'écrire : une note saisie sur un autre appareil n'est jamais écrasée.
 async function saveNotes(change, message) {
   ghMsg('⏳ Enregistrement sur GitHub…');

@@ -22,7 +22,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 
 // Faux Leaflet : juste l'API utilisée par la page.
-const LEAFLET_STUB = `window.L = (() => {
+const LEAFLET_STUB = `window.__themeAtLeaflet = document.documentElement.dataset.theme; window.L = (() => {
   const chain = o => new Proxy(o, { get: (t, k) => k in t ? t[k] : () => chain({ getBounds: () => ({ pad: () => ({}) }) }) });
   return {
     Browser: { mobile: false },
@@ -114,6 +114,8 @@ await test('privateMode', async () => {
   eq(await theme(p), 'light', 'stockage bloqué');
   eq(await p.$eval('#theme', e => e.value), 'auto', 'sélecteur');
   eq(p.errors.length, 0, 'erreurs console ' + p.errors.join('|'));
+  await p.selectOption('#theme', 'dark');
+  eq(await theme(p), 'dark', 'choix sans stockage');
   await p.context().close();
   p = await open({ time: '2026-11-26T23:30:00Z', rawTheme: 'FOO' });
   eq(await p.$eval('#theme', e => e.value), 'auto', 'valeur inconnue');
@@ -144,6 +146,12 @@ await test('gradientClamp', async () => {
   const p = await open({ time: '2026-11-26T17:00:00Z' });
   const [a, b] = await p.evaluate(() => [Lueur.skyGradient(45, false)[0], Lueur.skyGradient(-40, true)[0]]);
   eq(a, '#9fc3e9', 'clair haut'); eq(b, '#05081c', 'sombre bas');
+  await p.context().close();
+});
+
+await test('noFlash', async () => {
+  const p = await open({ time: '2026-11-26T23:30:00Z', mode: 'light' });
+  eq(await p.evaluate(() => window.__themeAtLeaflet), 'light', 'thème avant Leaflet');
   await p.context().close();
 });
 

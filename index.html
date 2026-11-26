@@ -8,6 +8,54 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script>
+// Thème résolu avant le premier rendu (évite l'éclair sombre) ; les fonctions sont réutilisées plus bas.
+const kf = (alt, ...hex) => ({ alt, colors: hex.map(h => [h >> 16 & 255, h >> 8 & 255, h & 255]) });
+const LIGHT_KEYS = [
+  kf(10, 0x9FC3E9, 0x97C3ED, 0xCFE2F2, 0xF7D9B9), kf(2, 0xACBFE4, 0xBEBBDD, 0xF2C6A8, 0xFFD39A),
+  kf(-5, 0xB6BEE1, 0xB9BCE1, 0xD4C7E3, 0xF0C9B8), kf(-12, 0xB9BDDA, 0xBABDDB, 0xD3D3E6, 0xE9DCE6),
+  kf(-18, 0xB7BED7, 0xB9BFD9, 0xD6D9E8, 0xE6E4EE),
+];
+const DARK_KEYS = [
+  kf(10, 0x0E2A5C, 0x1B3F7A, 0x2A4F86, 0x4A5F8E), kf(2, 0x141D4E, 0x2A2A63, 0x5A3358, 0xA0503F),
+  kf(-5, 0x0B1138, 0x17195A, 0x3A2150, 0x8A3B3F), kf(-12, 0x080C26, 0x121540, 0x22183F, 0x4A2440),
+  kf(-18, 0x05081C, 0x0A0F2E, 0x111638, 0x161A3E),
+];
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+function skyGradient(alt, dark) {
+  const keys = dark ? DARK_KEYS : LIGHT_KEYS;
+  if (alt >= keys[0].alt) return keys[0].colors.map(hex);
+  if (alt <= keys[keys.length - 1].alt) return keys[keys.length - 1].colors.map(hex);
+  let i = 0; while (i < keys.length - 2 && keys[i + 1].alt >= alt) i++;
+  const hi = keys[i], lo = keys[i + 1];
+  const t = (hi.alt - alt) / (hi.alt - lo.alt);
+  return hi.colors.map((c, j) => hex(c.map((v, k) => v + (lo.colors[j][k] - v) * t)));
+}
+// Hauteur du soleil (degrés), approximation NOAA : déclinaison, équation du temps, angle horaire.
+function sunAltitude(lat, lon, date) {
+  const rad = Math.PI / 180, y0 = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const doy = Math.floor((date - y0) / 864e5), hr = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const g = 2 * Math.PI / 365 * (doy + (hr - 12) / 24);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const ha = ((hr * 60 + eqt + 4 * lon) / 4 - 180) * rad;
+  const cz = Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha);
+  return 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / rad;
+}
+const resolveDark = (mode, alt, systemDark) => mode === 'dark' ? true : mode === 'light' ? false : mode === 'system' ? !!systemDark : alt < -6;
+const THEME_MODES = ['auto', 'system', 'light', 'dark'];
+const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let themeMode = readLS('cs-theme', 'auto'); if (!THEME_MODES.includes(themeMode)) themeMode = 'auto';
+const sysQuery = matchMedia('(prefers-color-scheme: dark)');
+function paintSky(lat, lon) {
+  const alt = sunAltitude(lat, lon, new Date()), dark = resolveDark(themeMode, alt, sysQuery.matches), g = skyGradient(alt, dark);
+  const root = document.documentElement;
+  root.dataset.theme = dark ? 'dark' : 'light';
+  root.style.background = `linear-gradient(180deg, ${g[0]} 0%, ${g[1]} 35%, ${g[2]} 70%, ${g[3]} 100%) fixed`;
+  return { alt, dark };
+}
+{ const l = readLS('cs-loc', null); paintSky(l && isFinite(l.lat) && isFinite(l.lon) ? l.lat : 45.5017, l && isFinite(l.lat) && isFinite(l.lon) ? l.lon : -73.5673); }
+</script>
 <style>
   /* Palettes de l'appli Android (Palette.kt). --accent : fonds et bordures ; --accent-text : texte orange. */
   :root[data-theme="light"] { color-scheme: light; --bg: #CFE2F2; --card: rgba(255,255,255,.62); --card-border: rgba(255,255,255,.80); --line: #B8C8DA; --text: #0F2238; --muted: #2F4A66; --accent: #C2410C; --accent-text: #7F2E05; --on-accent: #FFFFFF; --track: rgba(15,34,56,.12); --nav: rgba(255,255,255,.78); --error: #B3261E; --input: #F2F6FB; --scrim: rgba(15,34,56,.45); }
@@ -95,7 +143,7 @@
     <div id="hist"></div>
   </section>
 
-  <p class="muted">Données : Open-Meteo (GEM, ECMWF, GFS, CAMS). Note indicative, surtout au-delà de 2-3 jours.</p>
+  <p class="muted" style="justify-self: start; background: var(--input); padding: 6px 12px; border-radius: 16px; margin: 0">Données : Open-Meteo (GEM, ECMWF, GFS, CAMS). Note indicative, surtout au-delà de 2-3 jours.</p>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -273,58 +321,21 @@ $('#geo').addEventListener('click', () => navigator.geolocation.getCurrentPositi
 
 
 // Thème : Auto (hauteur du soleil), Système, Clair, Sombre. Mêmes paliers que l'appli (SkyGradient.kt).
-const kf = (alt, ...hex) => ({ alt, colors: hex.map(h => [h >> 16 & 255, h >> 8 & 255, h & 255]) });
-const LIGHT_KEYS = [
-  kf(10, 0x9FC3E9, 0x97C3ED, 0xCFE2F2, 0xF7D9B9), kf(2, 0xACBFE4, 0xBEBBDD, 0xF2C6A8, 0xFFD39A),
-  kf(-5, 0xB6BEE1, 0xB9BCE1, 0xD4C7E3, 0xF0C9B8), kf(-12, 0xB9BDDA, 0xBABDDB, 0xD3D3E6, 0xE9DCE6),
-  kf(-18, 0xB7BED7, 0xB9BFD9, 0xD6D9E8, 0xE6E4EE),
-];
-const DARK_KEYS = [
-  kf(10, 0x0E2A5C, 0x1B3F7A, 0x2A4F86, 0x4A5F8E), kf(2, 0x141D4E, 0x2A2A63, 0x5A3358, 0xA0503F),
-  kf(-5, 0x0B1138, 0x17195A, 0x3A2150, 0x8A3B3F), kf(-12, 0x080C26, 0x121540, 0x22183F, 0x4A2440),
-  kf(-18, 0x05081C, 0x0A0F2E, 0x111638, 0x161A3E),
-];
-const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
-function skyGradient(alt, dark) {
-  const keys = dark ? DARK_KEYS : LIGHT_KEYS;
-  if (alt >= keys[0].alt) return keys[0].colors.map(hex);
-  if (alt <= keys[keys.length - 1].alt) return keys[keys.length - 1].colors.map(hex);
-  const i = keys.findLastIndex(k => k.alt >= alt), hi = keys[i], lo = keys[i + 1];
-  const t = (hi.alt - alt) / (hi.alt - lo.alt);
-  return hi.colors.map((c, j) => hex(c.map((v, k) => v + (lo.colors[j][k] - v) * t)));
-}
-// Hauteur du soleil (degrés), approximation NOAA : déclinaison, équation du temps, angle horaire.
-function sunAltitude(lat, lon, date) {
-  const rad = Math.PI / 180, y0 = Date.UTC(date.getUTCFullYear(), 0, 1);
-  const doy = Math.floor((date - y0) / 864e5), hr = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
-  const g = 2 * Math.PI / 365 * (doy + (hr - 12) / 24);
-  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
-  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
-  const ha = ((hr * 60 + eqt + 4 * lon) / 4 - 180) * rad;
-  const cz = Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha);
-  return 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / rad;
-}
-const resolveDark = (mode, alt, systemDark) => mode === 'dark' ? true : mode === 'light' ? false : mode === 'system' ? !!systemDark : alt < -6;
-const THEME_MODES = ['auto', 'system', 'light', 'dark'];
-const sysQuery = matchMedia('(prefers-color-scheme: dark)');
-const STARS = [[.08, .04], [.21, .12], [.35, .05], [.47, .19], [.58, .08], [.69, .25], [.82, .06], [.91, .17], [.14, .27], [.40, .30], [.76, .31], [.96, .30]];
+const STARS = [[.08, .012], [.24, .016], [.41, .01], [.57, .012], [.72, .009], [.88, .013], [.015, .13], [.985, .19], [.012, .27], [.988, .12], [.5, .008], [.97, .3]];
 $('#stars').innerHTML = STARS.map(([x, y], i) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${i % 3 ? 2 : 3}px;height:${i % 3 ? 2 : 3}px;opacity:${i % 3 ? .6 : .9}"></i>`).join('');
 let lastDark = null;
 function applyTheme() {
-  let mode = store.get('cs-theme', 'auto'); if (!THEME_MODES.includes(mode)) mode = 'auto';
-  const alt = sunAltitude(loc.lat, loc.lon, new Date()), dark = resolveDark(mode, alt, sysQuery.matches);
-  const root = document.documentElement, g = skyGradient(alt, dark);
-  root.dataset.theme = dark ? 'dark' : 'light';
-  root.style.background = `linear-gradient(180deg, ${g[0]} 0%, ${g[1]} 35%, ${g[2]} 70%, ${g[3]} 100%) fixed`;
+  const { alt, dark } = paintSky(loc.lat, loc.lon);
   $('#stars').hidden = !(dark && alt < -12);
-  $('#theme').value = mode;
+  $('#theme').value = themeMode;
   tiles.getContainer()?.classList.toggle('dark-tiles', dark);
   if (data && lastDark !== dark) render();
   lastDark = dark;
 }
 window.Lueur = { sunAltitude, resolveDark, skyGradient, applyTheme };
-$('#theme').addEventListener('change', e => { store.set('cs-theme', e.target.value); applyTheme(); });
-sysQuery.addEventListener('change', applyTheme);
+$('#theme').addEventListener('change', e => { themeMode = THEME_MODES.includes(e.target.value) ? e.target.value : 'auto'; store.set('cs-theme', themeMode); applyTheme(); });
+sysQuery.addEventListener ? sysQuery.addEventListener('change', applyTheme) : sysQuery.addListener(applyTheme);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
 setInterval(applyTheme, 60000);
 applyTheme();
 

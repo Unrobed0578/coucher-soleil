@@ -9,7 +9,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script>
-// Thème résolu avant le premier rendu (évite l'éclair sombre) ; les fonctions sont réutilisées plus bas.
+// Thème résolu avant le premier rendu (évite l'éclair sombre). Seul window.Lueur est exposé ; le corps de page le réutilise.
+(() => {
 const kf = (alt, ...hex) => ({ alt, colors: hex.map(h => [h >> 16 & 255, h >> 8 & 255, h & 255]) });
 const LIGHT_KEYS = [
   kf(10, 0x9FC3E9, 0x97C3ED, 0xCFE2F2, 0xF7D9B9), kf(2, 0xACBFE4, 0xBEBBDD, 0xF2C6A8, 0xFFD39A),
@@ -44,8 +45,13 @@ function sunAltitude(lat, lon, date) {
 }
 const resolveDark = (mode, alt, systemDark) => mode === 'dark' ? true : mode === 'light' ? false : mode === 'system' ? !!systemDark : alt < -6;
 const THEME_MODES = ['auto', 'system', 'light', 'dark'];
-const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-let themeMode = readLS('cs-theme', 'auto'); if (!THEME_MODES.includes(themeMode)) themeMode = 'auto';
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const DEFAULT_LOC = { name: 'Montréal', lat: 45.5017, lon: -73.5673 };
+let themeMode = store.get('cs-theme', 'auto'); if (!THEME_MODES.includes(themeMode)) themeMode = 'auto';
+const getMode = () => themeMode, setMode = m => { themeMode = THEME_MODES.includes(m) ? m : 'auto'; return themeMode; };
 const sysQuery = matchMedia('(prefers-color-scheme: dark)');
 function paintSky(lat, lon) {
   const alt = sunAltitude(lat, lon, new Date()), dark = resolveDark(themeMode, alt, sysQuery.matches), g = skyGradient(alt, dark);
@@ -54,12 +60,15 @@ function paintSky(lat, lon) {
   root.style.background = `linear-gradient(180deg, ${g[0]} 0%, ${g[1]} 35%, ${g[2]} 70%, ${g[3]} 100%) fixed`;
   return { alt, dark };
 }
-{ const l = readLS('cs-loc', null); paintSky(l && isFinite(l.lat) && isFinite(l.lon) ? l.lat : 45.5017, l && isFinite(l.lat) && isFinite(l.lon) ? l.lon : -73.5673); }
+const l = store.get('cs-loc', null), ok = l && isFinite(l.lat) && isFinite(l.lon);
+paintSky(ok ? l.lat : DEFAULT_LOC.lat, ok ? l.lon : DEFAULT_LOC.lon);
+window.Lueur = { sunAltitude, resolveDark, skyGradient, paintSky, getMode, setMode, sysQuery, store, DEFAULT_LOC };
+})();
 </script>
 <style>
-  /* Palettes de l'appli Android (Palette.kt). --accent : fonds et bordures ; --accent-text : texte orange. */
-  :root[data-theme="light"] { color-scheme: light; --bg: #CFE2F2; --card: rgba(255,255,255,.62); --card-border: rgba(255,255,255,.80); --line: #B8C8DA; --text: #0F2238; --muted: #2F4A66; --accent: #C2410C; --accent-text: #7F2E05; --on-accent: #FFFFFF; --track: rgba(15,34,56,.12); --nav: rgba(255,255,255,.78); --error: #B3261E; --input: #F2F6FB; --scrim: rgba(15,34,56,.45); }
-  :root[data-theme="dark"] { color-scheme: dark; --bg: #14111F; --card: rgba(14,14,44,.55); --card-border: rgba(255,255,255,.12); --line: #3A2F52; --text: #F2EEFA; --muted: #B9B3D6; --accent: #FF9A4D; --accent-text: #FFB27A; --on-accent: #1A1020; --track: rgba(255,255,255,.14); --nav: rgba(8,10,34,.82); --error: #FF6B6B; --input: #211B33; --scrim: rgba(0,0,0,.53); }
+  /* Palettes de l'appli Android (Palette.kt). --accent : fonds et bordures. */
+  :root[data-theme="light"] { color-scheme: light; --bg: #CFE2F2; --card: rgba(255,255,255,.62); --card-border: rgba(255,255,255,.80); --line: #B8C8DA; --text: #0F2238; --muted: #2F4A66; --accent: #C2410C; --on-accent: #FFFFFF; --track: rgba(15,34,56,.12); --error: #B3261E; --input: #F2F6FB; --scrim: rgba(15,34,56,.45); }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #14111F; --card: rgba(14,14,44,.55); --card-border: rgba(255,255,255,.12); --line: #3A2F52; --text: #F2EEFA; --muted: #B9B3D6; --accent: #FF9A4D; --on-accent: #1A1020; --track: rgba(255,255,255,.14); --error: #FF6B6B; --input: #211B33; --scrim: rgba(0,0,0,.53); }
   * { box-sizing: border-box; }
   html { min-height: 100%; background: var(--bg); }
   body { margin: 0; min-height: 100vh; font-family: Manrope, system-ui, sans-serif; background: transparent; color: var(--text); }
@@ -71,6 +80,7 @@ function paintSky(lat, lon) {
   input, button, select { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--input); color: var(--text); padding: 8px 10px; }
   button { cursor: pointer; } input[type=range] { padding: 0; flex: 1; min-width: 140px; accent-color: var(--accent); }
   button.primary { background: var(--accent); color: var(--on-accent); border: none; font-weight: 600; }
+  ::placeholder { color: var(--muted); opacity: 1; }
   #q { flex: 1; min-width: 160px; }
   #results button { display: block; width: 100%; text-align: left; margin-top: 4px; }
   #map { height: 340px; border-radius: 16px; }
@@ -89,7 +99,7 @@ function paintSky(lat, lon) {
   .i { padding: 0; width: 1.2rem; height: 1.2rem; border-radius: 50%; font-size: .7rem; font-weight: 700; border: 1px solid var(--muted); background: none; color: var(--muted); margin-left: 4px; vertical-align: middle; position: relative; }
   .i::after { content: ''; position: absolute; inset: -12px; } /* zone de toucher ~43 px */
   [popover] { max-width: min(90vw, 440px); background: var(--input); color: var(--text); border: 1px solid var(--accent); border-radius: 16px; padding: 14px 16px; line-height: 1.45; }
-  [popover]::backdrop { background: var(--scrim); }
+  [popover]::backdrop { background: var(--scrim, rgba(0,0,0,.5)); }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; } td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
   #status:empty { display: none; }
   #status { background: var(--input); color: var(--text); padding: 4px 12px; border-radius: 999px; }
@@ -167,10 +177,7 @@ const INFO = {
 const info = k => `<button type="button" class="i" popovertarget="pop-${k}" aria-label="Info : ${INFO[k][0]}">i</button>`;
 document.body.insertAdjacentHTML('beforeend', Object.entries(INFO).map(([k, [t, d]]) => `<div popover id="pop-${k}"><strong>${t}</strong><p>${d}</p></div>`).join(''));
 document.querySelectorAll('[data-info]').forEach(el => { el.innerHTML = info(el.dataset.info); });
-const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-};
+const { store, DEFAULT_LOC, paintSky, sysQuery } = Lueur; // défini une fois dans le script de tête
 const SCORE_COLORS = {
   dark: ['#6b6280', '#7d8ba3', '#e0b04a', '#ff8a3d', '#ff4f6d', '#e040c0'],
   light: ['#5e5670', '#4f5d78', '#8a6200', '#b04a0b', '#c0213f', '#9c1f86'],
@@ -181,7 +188,7 @@ const status = t => { $('#status').textContent = t; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MODEL_NAME = { gem_seamless: 'GEM', ecmwf_ifs025: 'ECMWF', gfs_seamless: 'GFS' };
 
-let loc = store.get('cs-loc', { name: 'Montréal', lat: 45.5017, lon: -73.5673 });
+let loc = store.get('cs-loc', DEFAULT_LOC);
 let data = null, sel = 0;
 
 // Notes réelles : notes.json dans le dépôt privé, via l'API GitHub.
@@ -329,15 +336,14 @@ let lastDark = null;
 function applyTheme() {
   const { alt, dark } = paintSky(loc.lat, loc.lon);
   $('#stars').hidden = !(dark && alt < -12);
-  $('#theme').value = themeMode;
+  $('#theme').value = Lueur.getMode();
   ray.setStyle({ color: cssVar('--accent') });
   here.setStyle({ color: cssVar('--input'), fillColor: cssVar('--accent') });
-  tiles.getContainer()?.classList.toggle('dark-tiles', dark);
   if (data && lastDark !== dark) render();
   lastDark = dark;
 }
-window.Lueur = { sunAltitude, resolveDark, skyGradient, applyTheme };
-$('#theme').addEventListener('change', e => { themeMode = THEME_MODES.includes(e.target.value) ? e.target.value : 'auto'; store.set('cs-theme', themeMode); applyTheme(); });
+Lueur.applyTheme = applyTheme;
+$('#theme').addEventListener('change', e => { store.set('cs-theme', Lueur.setMode(e.target.value)); applyTheme(); });
 sysQuery.addEventListener ? sysQuery.addEventListener('change', applyTheme) : sysQuery.addListener(applyTheme);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
 setInterval(applyTheme, 60000);

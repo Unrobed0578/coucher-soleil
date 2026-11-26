@@ -11,14 +11,16 @@
 <style>
   /* Palettes de l'appli Android (Palette.kt). --accent : fonds et bordures ; --accent-text : texte orange. */
   :root[data-theme="light"] { color-scheme: light; --bg: #CFE2F2; --card: rgba(255,255,255,.62); --card-border: rgba(255,255,255,.80); --line: #B8C8DA; --text: #0F2238; --muted: #2F4A66; --accent: #C2410C; --accent-text: #7F2E05; --on-accent: #FFFFFF; --track: rgba(15,34,56,.12); --nav: rgba(255,255,255,.78); --error: #B3261E; --input: #F2F6FB; --scrim: rgba(15,34,56,.45); }
-  :root[data-theme="dark"] { color-scheme: dark; --bg: #14111F; --card: rgba(14,14,44,.55); --card-border: rgba(255,255,255,.12); --line: #3A2F52; --text: #F2EEFA; --muted: #B9B3D6; --accent: #FF9A4D; --accent-text: #FFB27A; --on-accent: #1A1020; --track: rgba(255,255,255,.14); --nav: rgba(8,10,34,.82); --error: #FF6B6B; --input: #211B33; --scrim: rgba(0,0,0,.53); }  * { box-sizing: border-box; }
-  body { margin: 0; font-family: Manrope, system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  main { max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #14111F; --card: rgba(14,14,44,.55); --card-border: rgba(255,255,255,.12); --line: #3A2F52; --text: #F2EEFA; --muted: #B9B3D6; --accent: #FF9A4D; --accent-text: #FFB27A; --on-accent: #1A1020; --track: rgba(255,255,255,.14); --nav: rgba(8,10,34,.82); --error: #FF6B6B; --input: #211B33; --scrim: rgba(0,0,0,.53); }
+  * { box-sizing: border-box; }
+  html { min-height: 100%; background: var(--bg); }
+  body { margin: 0; min-height: 100vh; font-family: Manrope, system-ui, sans-serif; background: transparent; color: var(--text); }
+  main { position: relative; z-index: 1; max-width: 980px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   h1 { margin: 0; font-size: 1.4rem; } h2 { margin: 0 0 10px; font-size: 1.1rem; }
   .card { background: var(--card); border-radius: 20px; padding: 14px; border: 1px solid var(--card-border); color: var(--text); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   [hidden] { display: none !important; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input, button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--input); color: var(--text); padding: 8px 10px; }
+  input, button, select { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--input); color: var(--text); padding: 8px 10px; }
   button { cursor: pointer; } input[type=range] { padding: 0; flex: 1; min-width: 140px; accent-color: var(--accent); }
   button.primary { background: var(--accent); color: var(--on-accent); border: none; font-weight: 600; }
   #q { flex: 1; min-width: 160px; }
@@ -41,15 +43,25 @@
   [popover]::backdrop { background: var(--scrim); }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; } td, th { padding: 5px 4px; text-align: left; border-bottom: 1px solid var(--line); }
   #status:empty { display: none; }
+  #status { background: var(--input); color: var(--text); padding: 4px 12px; border-radius: 999px; }
+  .theme-pick { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  #theme { padding: 6px 8px; }
+  #stars { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  #stars i { position: absolute; border-radius: 50%; background: #fff; }
   :root[data-theme="dark"] .dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
   @media (max-width: 560px) { .factor { grid-template-columns: 1fr 4.5rem; } .factor .bar { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
 <body>
+<div id="stars" aria-hidden="true"></div>
 <main>
   <header class="row" style="justify-content: space-between">
     <h1>Lueur <span class="muted" style="font-weight:600">· <span id="place"></span></span></h1>
-    <span class="muted" id="status"></span>
+    <label class="muted theme-pick">Thème
+      <select id="theme"><option value="auto">Auto (soleil)</option><option value="system">Système</option><option value="light">Clair</option><option value="dark">Sombre</option></select>
+    </label>
+    <span id="status"></span>
+    <p class="muted" style="flex-basis: 100%; margin: 0">Auto : clair le jour, sombre après le crépuscule</p>
   </header>
 
   <section class="card">
@@ -150,12 +162,12 @@ async function saveNotes(change, message) {
 // Tactile : un doigt fait défiler la page au lieu de déplacer la carte.
 const map = L.map('map', { dragging: !L.Browser.mobile, tap: false }).setView([loc.lat, loc.lon], 8);
 $('#map-hint').hidden = !L.Browser.mobile;
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 18, className: 'dark-tiles' }).addTo(map);
+const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap', maxZoom: 18, className: 'dark-tiles' }).addTo(map);
 const ray = L.polyline([], { color: '#ff8a3d', weight: 3, dashArray: '6 6' }).addTo(map);
 const here = L.circleMarker([loc.lat, loc.lon], { radius: 7, color: '#fff', fillColor: '#ff8a3d', fillOpacity: 1 }).addTo(map);
 map.on('click', e => setLoc({ name: `${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`, lat: e.latlng.lat, lon: e.latlng.lng }));
 
-async function setLoc(l) { loc = l; store.set('cs-loc', l); sel = 0; $('#results').innerHTML = ''; await load(); }
+async function setLoc(l) { loc = l; store.set('cs-loc', l); applyTheme(); sel = 0; $('#results').innerHTML = ''; await load(); }
 
 async function load() {
   $('#place').textContent = loc.name;
@@ -258,6 +270,63 @@ $('#search').addEventListener('submit', async e => {
 $('#geo').addEventListener('click', () => navigator.geolocation.getCurrentPosition(
   p => setLoc({ name: 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude }),
   err => status('Position indisponible : ' + err.message)));
+
+
+// Thème : Auto (hauteur du soleil), Système, Clair, Sombre. Mêmes paliers que l'appli (SkyGradient.kt).
+const kf = (alt, ...hex) => ({ alt, colors: hex.map(h => [h >> 16 & 255, h >> 8 & 255, h & 255]) });
+const LIGHT_KEYS = [
+  kf(10, 0x9FC3E9, 0x97C3ED, 0xCFE2F2, 0xF7D9B9), kf(2, 0xACBFE4, 0xBEBBDD, 0xF2C6A8, 0xFFD39A),
+  kf(-5, 0xB6BEE1, 0xB9BCE1, 0xD4C7E3, 0xF0C9B8), kf(-12, 0xB9BDDA, 0xBABDDB, 0xD3D3E6, 0xE9DCE6),
+  kf(-18, 0xB7BED7, 0xB9BFD9, 0xD6D9E8, 0xE6E4EE),
+];
+const DARK_KEYS = [
+  kf(10, 0x0E2A5C, 0x1B3F7A, 0x2A4F86, 0x4A5F8E), kf(2, 0x141D4E, 0x2A2A63, 0x5A3358, 0xA0503F),
+  kf(-5, 0x0B1138, 0x17195A, 0x3A2150, 0x8A3B3F), kf(-12, 0x080C26, 0x121540, 0x22183F, 0x4A2440),
+  kf(-18, 0x05081C, 0x0A0F2E, 0x111638, 0x161A3E),
+];
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+function skyGradient(alt, dark) {
+  const keys = dark ? DARK_KEYS : LIGHT_KEYS;
+  if (alt >= keys[0].alt) return keys[0].colors.map(hex);
+  if (alt <= keys[keys.length - 1].alt) return keys[keys.length - 1].colors.map(hex);
+  const i = keys.findLastIndex(k => k.alt >= alt), hi = keys[i], lo = keys[i + 1];
+  const t = (hi.alt - alt) / (hi.alt - lo.alt);
+  return hi.colors.map((c, j) => hex(c.map((v, k) => v + (lo.colors[j][k] - v) * t)));
+}
+// Hauteur du soleil (degrés), approximation NOAA : déclinaison, équation du temps, angle horaire.
+function sunAltitude(lat, lon, date) {
+  const rad = Math.PI / 180, y0 = Date.UTC(date.getUTCFullYear(), 0, 1);
+  const doy = Math.floor((date - y0) / 864e5), hr = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600;
+  const g = 2 * Math.PI / 365 * (doy + (hr - 12) / 24);
+  const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const ha = ((hr * 60 + eqt + 4 * lon) / 4 - 180) * rad;
+  const cz = Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha);
+  return 90 - Math.acos(Math.max(-1, Math.min(1, cz))) / rad;
+}
+const resolveDark = (mode, alt, systemDark) => mode === 'dark' ? true : mode === 'light' ? false : mode === 'system' ? !!systemDark : alt < -6;
+const THEME_MODES = ['auto', 'system', 'light', 'dark'];
+const sysQuery = matchMedia('(prefers-color-scheme: dark)');
+const STARS = [[.08, .04], [.21, .12], [.35, .05], [.47, .19], [.58, .08], [.69, .25], [.82, .06], [.91, .17], [.14, .27], [.40, .30], [.76, .31], [.96, .30]];
+$('#stars').innerHTML = STARS.map(([x, y], i) => `<i style="left:${x * 100}%;top:${y * 100}%;width:${i % 3 ? 2 : 3}px;height:${i % 3 ? 2 : 3}px;opacity:${i % 3 ? .6 : .9}"></i>`).join('');
+let lastDark = null;
+function applyTheme() {
+  let mode = store.get('cs-theme', 'auto'); if (!THEME_MODES.includes(mode)) mode = 'auto';
+  const alt = sunAltitude(loc.lat, loc.lon, new Date()), dark = resolveDark(mode, alt, sysQuery.matches);
+  const root = document.documentElement, g = skyGradient(alt, dark);
+  root.dataset.theme = dark ? 'dark' : 'light';
+  root.style.background = `linear-gradient(180deg, ${g[0]} 0%, ${g[1]} 35%, ${g[2]} 70%, ${g[3]} 100%) fixed`;
+  $('#stars').hidden = !(dark && alt < -12);
+  $('#theme').value = mode;
+  tiles.getContainer()?.classList.toggle('dark-tiles', dark);
+  if (data && lastDark !== dark) render();
+  lastDark = dark;
+}
+window.Lueur = { sunAltitude, resolveDark, skyGradient, applyTheme };
+$('#theme').addEventListener('change', e => { store.set('cs-theme', e.target.value); applyTheme(); });
+sysQuery.addEventListener('change', applyTheme);
+setInterval(applyTheme, 60000);
+applyTheme();
 
 renderHist();
 load();
